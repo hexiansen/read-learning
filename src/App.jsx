@@ -3,6 +3,7 @@ import VoiceInput from './components/VoiceInput';
 import CharacterDisplay from './components/CharacterDisplay';
 import WordInfo from './components/WordInfo';
 import History from './components/History';
+import Recommendation from './components/Recommendation';
 
 function App() {
   const [character, setCharacter] = useState('');
@@ -25,6 +26,13 @@ function App() {
       localStorage.setItem('hanzi_history', JSON.stringify(newHistory));
       return newHistory;
     });
+  };
+
+  const handleClearHistory = () => {
+    if (window.confirm('确定要清空学习记录吗？')) {
+      setHistory([]);
+      localStorage.removeItem('hanzi_history');
+    }
   };
 
   return (
@@ -58,7 +66,9 @@ function App() {
           </div>
         )}
 
-        <History history={history} onSelect={handleCharacterFound} />
+        <Recommendation onSelect={handleCharacterFound} selectedChar={character} />
+
+        <History history={history} onSelect={handleCharacterFound} onClear={handleClearHistory} />
       </main>
       
       <footer style={{ marginTop: '50px', color: '#999', fontSize: '0.8rem' }}>

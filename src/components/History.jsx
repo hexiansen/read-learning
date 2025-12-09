@@ -1,14 +1,30 @@
 import React from 'react';
+import DebounceButton from './DebounceButton';
 
-const History = ({ history, onSelect }) => {
+const History = ({ history, onSelect, onClear }) => {
   if (!history || history.length === 0) return null;
 
   return (
     <div className="history-container" style={{ marginTop: '30px', textAlign: 'left' }}>
-      <h3 style={{ color: '#2C3E50', marginBottom: '15px' }}>学习足迹 👣</h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+        <h3 style={{ color: '#2C3E50', margin: 0 }}>学习足迹 👣</h3>
+        <DebounceButton
+          onClick={onClear}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            color: '#999',
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+            textDecoration: 'underline'
+          }}
+        >
+          清空
+        </DebounceButton>
+      </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
         {history.map((char, index) => (
-          <button
+          <DebounceButton
             key={`${char}-${index}`}
             onClick={() => onSelect(char)}
             style={{
@@ -24,7 +40,7 @@ const History = ({ history, onSelect }) => {
             }}
           >
             {char}
-          </button>
+          </DebounceButton>
         ))}
       </div>
     </div>

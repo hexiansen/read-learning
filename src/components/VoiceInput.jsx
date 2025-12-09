@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import DebounceButton from './DebounceButton';
 
 const VoiceInput = ({ onCharacterFound }) => {
   const [isListening, setIsListening] = useState(false);
@@ -72,16 +73,6 @@ const VoiceInput = ({ onCharacterFound }) => {
         // Try to find any chinese character
         const chineseChars = text.match(/[\u4e00-\u9fa5]/g);
         if (chineseChars && chineseChars.length > 0) {
-            // Take the last one or the one most likely to be the target?
-            // "汉字的汉" -> 汉 is last.
-            // "苹果" -> 果? No, maybe user wants to learn a specific char.
-            // Let's stick to the last chinese character found if no pattern matches, 
-            // assuming the child emphasizes the character at the end or it's the subject.
-            // But "汉字的汉" -> '汉' is at index 0 and 3.
-            // Let's just take the first one if it's a simple sentence?
-            // Actually, let's try to be smart. If multiple chars, maybe ask user?
-            // For now, let's take the *last* Chinese character as a fallback, 
-            // as in "我想写汉" -> 汉.
             char = chineseChars[chineseChars.length - 1];
         }
     }
@@ -98,14 +89,26 @@ const VoiceInput = ({ onCharacterFound }) => {
   const handleManualSubmit = (e) => {
     e.preventDefault();
     if (inputText.trim()) {
-      processText(inputText);
+      // If user somehow entered more than 1 char (e.g. paste), take the first valid Chinese char or just the first char
+      const val = inputText.trim();
+      if (val.length > 1) {
+          // Try to find a chinese char
+           const chineseChars = val.match(/[\u4e00-\u9fa5]/g);
+           if (chineseChars && chineseChars.length > 0) {
+               processText(chineseChars[0]);
+           } else {
+               processText(val[0]);
+           }
+      } else {
+          processText(val);
+      }
       setInputText('');
     }
   };
 
   return (
     <div className="voice-input-container" style={{ margin: '20px 0' }}>
-      <button 
+      <DebounceButton 
         onClick={startListening}
         disabled={isListening}
         style={{
@@ -120,11 +123,12 @@ const VoiceInput = ({ onCharacterFound }) => {
           alignItems: 'center',
           justifyContent: 'center',
           margin: '0 auto',
-          transition: 'all 0.3s ease'
+          transition: 'all 0.3s ease',
+          border: 'none'
         }}
       >
         {isListening ? '👂' : '🎤'}
-      </button>
+      </DebounceButton>
       <p style={{ fontSize: '1.2rem', marginTop: '10px', minHeight: '1.5em' }}>
         {transcript || '点击麦克风，问我"汉字的汉怎么写"'}
       </p>
@@ -134,18 +138,20 @@ const VoiceInput = ({ onCharacterFound }) => {
           <input
             type="text"
             value={inputText}
+            maxLength={1}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder="或者输入汉字..."
+            placeholder="输入一个汉字"
             style={{
               padding: '10px 15px',
               borderRadius: '20px',
               border: '2px solid #ddd',
               fontSize: '1rem',
               outline: 'none',
-              width: '150px'
+              width: '150px',
+              textAlign: 'center'
             }}
           />
-          <button
+          <DebounceButton
             type="submit"
             style={{
               backgroundColor: '#FFE66D',
@@ -153,11 +159,12 @@ const VoiceInput = ({ onCharacterFound }) => {
               padding: '10px 20px',
               borderRadius: '20px',
               fontWeight: 'bold',
-              boxShadow: '0 2px 5px rgba(0,0,0,0.1)'
+              boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
+              border: 'none'
             }}
           >
             查询
-          </button>
+          </DebounceButton>
         </form>
       </div>
     </div>

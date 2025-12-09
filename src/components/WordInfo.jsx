@@ -3,6 +3,7 @@ import cnchar from 'cnchar';
 import 'cnchar-order';
 import 'cnchar-radical';
 import 'cnchar-words';
+import DebounceButton from './DebounceButton';
 
 
 const WordInfo = ({ character }) => {
@@ -18,64 +19,66 @@ const WordInfo = ({ character }) => {
       // Get Pinyin (handle polyphones)
       let pinyins = cnchar.spell(character, 'array', 'tone');
       if (!Array.isArray(pinyins)) {
-          // If it returns a string or null, convert to array
           pinyins = pinyins ? [pinyins] : [];
       }
       
       // Get Radical
       let radicalResult = cnchar.radical(character);
       let radical = '';
-      
       if (typeof radicalResult === 'object' && radicalResult !== null) {
-          // Check if it has the 'radical' property as seen in the error
           if (radicalResult.radical) {
               radical = radicalResult.radical;
           } else if (Array.isArray(radicalResult) && radicalResult.length > 0 && radicalResult[0].radical) {
-              // Sometimes it might be an array
               radical = radicalResult[0].radical;
           } else {
-             // Fallback to JSON string if structure is unknown, or empty
-             // But for display we just want the char.
-             // If we can't find it, maybe it's not available.
-             console.log('Radical result object:', radicalResult);
              radical = ''; 
           }
       } else {
           radical = radicalResult || '';
       }
+
+      // Get Stroke Count
+      const strokeCount = cnchar.stroke(character);
       
       // Get Words
       const allWords = cnchar.words(character, 'array');
       
-      // Group words by pronunciation
+      // Group words by pronunciation and separate idioms
       const wordsByPinyin = {};
+      const idiomsByPinyin = {};
+
       pinyins.forEach(p => {
         wordsByPinyin[p] = [];
+        idiomsByPinyin[p] = [];
       });
 
       if (Array.isArray(allWords) && allWords.length > 0) {
-        // Limit to checking first 20 words to avoid performance hit
-        const wordsToCheck = allWords.slice(0, 20);
+        // Check more words to find idioms
+        const wordsToCheck = allWords.slice(0, 50);
         
         wordsToCheck.forEach(word => {
-          // Find index of character
           const index = word.indexOf(character);
           if (index === -1) return;
 
-          // Get pinyin of the word
           const wordPinyins = cnchar.spell(word, 'array', 'tone');
           if (Array.isArray(wordPinyins) && wordPinyins[index]) {
             const charPinyinInWord = wordPinyins[index];
             
+            let targetPinyin = null;
             if (wordsByPinyin[charPinyinInWord]) {
-              wordsByPinyin[charPinyinInWord].push(word);
+                targetPinyin = charPinyinInWord;
             } else {
-              const match = pinyins.find(p => p === charPinyinInWord);
-              if (match) {
-                 wordsByPinyin[match].push(word);
-              } else if (pinyins.length > 0) {
-                 wordsByPinyin[pinyins[0]].push(word);
-              }
+                const match = pinyins.find(p => p === charPinyinInWord);
+                if (match) targetPinyin = match;
+                else if (pinyins.length > 0) targetPinyin = pinyins[0];
+            }
+
+            if (targetPinyin) {
+                if (word.length === 4) {
+                    idiomsByPinyin[targetPinyin].push(word);
+                } else {
+                    wordsByPinyin[targetPinyin].push(word);
+                }
             }
           }
         });
@@ -84,14 +87,18 @@ const WordInfo = ({ character }) => {
       setInfo({
         pinyins,
         radical,
-        wordsByPinyin
+        strokeCount,
+        wordsByPinyin,
+        idiomsByPinyin
       });
     } catch (error) {
       console.error("Error processing character info:", error);
       setInfo({
         pinyins: [],
         radical: '',
-        wordsByPinyin: {}
+        strokeCount: 0,
+        wordsByPinyin: {},
+        idiomsByPinyin: {}
       });
     }
   }, [character]);
@@ -109,7 +116,7 @@ const WordInfo = ({ character }) => {
     <div className="word-info-card card" style={{ textAlign: 'left' }}>
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: '15px' }}>
         <h2 style={{ margin: 0, marginRight: '20px', fontSize: '2rem' }}>{character}</h2>
-        <button 
+        <DebounceButton 
           onClick={() => playSound(character)}
           style={{
             background: '#4ECDC4',
@@ -127,12 +134,18 @@ const WordInfo = ({ character }) => {
           title="读出汉字"
         >
           🔊
-        </button>
+        </DebounceButton>
       </div>
 
-      <div style={{ marginBottom: '10px' }}>
-        <strong style={{ color: '#FF6B6B' }}>部首: </strong>
-        <span style={{ fontSize: '1.2rem' }}>{info.radical}</span>
+      <div style={{ marginBottom: '10px', display: 'flex', gap: '20px' }}>
+        <div>
+            <strong style={{ color: '#FF6B6B' }}>部首: </strong>
+            <span style={{ fontSize: '1.2rem' }}>{info.radical}</span>
+        </div>
+        <div>
+            <strong style={{ color: '#FF6B6B' }}>笔画: </strong>
+            <span style={{ fontSize: '1.2rem' }}>{info.strokeCount}</span>
+        </div>
       </div>
 
       <div style={{ marginTop: '20px' }}>
@@ -140,8 +153,8 @@ const WordInfo = ({ character }) => {
           <div key={pinyin} style={{ marginBottom: '15px', paddingBottom: '10px', borderBottom: idx < info.pinyins.length - 1 ? '1px dashed #eee' : 'none' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <span style={{ fontSize: '1.4rem', color: '#2C3E50', fontWeight: 'bold' }}>{pinyin}</span>
-                <button 
-                  onClick={() => playSound(character)} // Ideally we would force the pronunciation, but SpeechSynthesis might not support it easily without SSML.
+                <DebounceButton 
+                  onClick={() => playSound(character)} 
                   style={{
                     background: '#eee',
                     border: 'none',
@@ -153,29 +166,54 @@ const WordInfo = ({ character }) => {
                   }}
                 >
                   🔊
-                </button>
+                </DebounceButton>
             </div>
             
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '5px' }}>
-              {info.wordsByPinyin[pinyin] && info.wordsByPinyin[pinyin].length > 0 ? (
-                info.wordsByPinyin[pinyin].slice(0, 4).map((word, index) => (
-                  <span 
-                    key={index} 
-                    style={{ 
-                      background: '#FFE66D', 
-                      padding: '5px 10px', 
-                      borderRadius: '10px',
-                      color: '#2C3E50',
-                      fontSize: '1rem'
-                    }}
-                  >
-                    {word}
-                  </span>
-                ))
-              ) : (
-                <span style={{ color: '#999', fontSize: '0.9rem' }}>暂无常用组词</span>
-              )}
+            <div style={{ marginTop: '10px' }}>
+                <div style={{ fontSize: '0.9rem', color: '#888', marginBottom: '5px' }}>常用词:</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                {info.wordsByPinyin[pinyin] && info.wordsByPinyin[pinyin].length > 0 ? (
+                    info.wordsByPinyin[pinyin].slice(0, 6).map((word, index) => (
+                    <span 
+                        key={index} 
+                        style={{ 
+                        background: '#FFE66D', 
+                        padding: '5px 10px', 
+                        borderRadius: '10px',
+                        color: '#2C3E50',
+                        fontSize: '1rem'
+                        }}
+                    >
+                        {word}
+                    </span>
+                    ))
+                ) : (
+                    <span style={{ color: '#999', fontSize: '0.9rem' }}>暂无</span>
+                )}
+                </div>
             </div>
+
+            {info.idiomsByPinyin[pinyin] && info.idiomsByPinyin[pinyin].length > 0 && (
+                <div style={{ marginTop: '10px' }}>
+                    <div style={{ fontSize: '0.9rem', color: '#888', marginBottom: '5px' }}>成语:</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                        {info.idiomsByPinyin[pinyin].slice(0, 4).map((word, index) => (
+                        <span 
+                            key={index} 
+                            style={{ 
+                            background: '#FFD3B6', 
+                            padding: '5px 10px', 
+                            borderRadius: '10px',
+                            color: '#2C3E50',
+                            fontSize: '1rem'
+                            }}
+                        >
+                            {word}
+                        </span>
+                        ))}
+                    </div>
+                </div>
+            )}
           </div>
         ))}
       </div>
